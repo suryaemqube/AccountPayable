@@ -1156,7 +1156,7 @@ async function previewHtml(req, res) {
  */
 async function exportVouchersReport(req, res) {
   try {
-    const { status, search, supplier_name, payment_status, purchase_type, date_from, date_to } = req.query;
+    const { status, search, supplier_name, payment_status, purchase_type, date_from, date_to, due_from, due_to } = req.query;
 
     // Build WHERE clauses dynamically
     const conditions = [];
@@ -1196,6 +1196,16 @@ async function exportVouchersReport(req, res) {
     if (date_to) {
       params.push(date_to);
       conditions.push(`b.invoice_date <= $${params.length}`);
+    }
+
+    if (due_from) {
+      params.push(due_from);
+      conditions.push(`(b.invoice_date + COALESCE(v.due_days, b.due_days)) >= $${params.length}`);
+    }
+
+    if (due_to) {
+      params.push(due_to);
+      conditions.push(`(b.invoice_date + COALESCE(v.due_days, b.due_days)) <= $${params.length}`);
     }
 
     if (search) {

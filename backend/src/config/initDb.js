@@ -304,6 +304,10 @@ DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='bills' AND column_name='credit_note_amount') THEN
     ALTER TABLE bills ADD COLUMN credit_note_amount NUMERIC(14,2) DEFAULT 0;
   END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='suppliers' AND column_name='gst_enabled') THEN
+    ALTER TABLE suppliers ADD COLUMN gst_enabled BOOLEAN NOT NULL DEFAULT true;
+    UPDATE suppliers SET gst_enabled = false WHERE gstin IS NULL OR TRIM(gstin) = '';
+  END IF;
 END $$;
 
 -- ── Seed parameter master data ────────────────────────────────────────────────
@@ -342,6 +346,7 @@ DO $$ BEGIN
     (4,2,'Distributor', 'DISTRIBUTOR', 2),
     (4,3,'OEM',         'OEM',         3),
     (4,4,'Other',       'OTHER',       4),
+    (4,5,'Employee',    'EMPLOYEE',    5),
     -- Products & Services (5)
     (5,1,'Product',  'PRODUCT',  1),
     (5,2,'Services', 'SERVICES', 2),

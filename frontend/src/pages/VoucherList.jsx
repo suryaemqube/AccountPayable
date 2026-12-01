@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import api from '../api/client';
 import Layout from '../components/Layout';
-import { StatusBadge, PaymentBadge, fmt, fmtDate } from '../components/Helpers';
+import { StatusBadge, PaymentBadge, fmt, fmtDate, toDateInputValue } from '../components/Helpers';
 import { VS } from '../constants/voucherStatus';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
@@ -11,10 +11,32 @@ import DateRangeFilter from '../components/DateRangeFilter';
 
 const inp = { border:'1px solid var(--border)', borderRadius:6, padding:'7px 10px', fontSize:13, background:'var(--bg)', color:'var(--text)', outline:'none', fontFamily:'inherit' };
 
+const DUE_PRESETS = [
+  { value: '',         label: 'Due: Any' },
+  { value: 'overdue',  label: 'Overdue' },
+  { value: 'today',    label: 'Due Today' },
+  { value: 'tomorrow', label: 'Due Tomorrow' },
+  { value: 'next7',    label: 'Next 7 Days' },
+  { value: 'custom',   label: 'Custom' },
+];
+
+function duePresetRange(preset) {
+  const today = new Date();
+  const addDays = n => { const d = new Date(today); d.setDate(d.getDate() + n); return toDateInputValue(d); };
+  switch (preset) {
+    case 'overdue':  return ['', addDays(-1)];
+    case 'today':    return [toDateInputValue(today), toDateInputValue(today)];
+    case 'tomorrow': return [addDays(1), addDays(1)];
+    case 'next7':    return [toDateInputValue(today), addDays(7)];
+    default:         return ['', ''];
+  }
+}
+
 const VOUCHER_COLUMNS = [
   { key: 'voucher_no',              label: 'Voucher No.' },
   { key: 'supplier_name',           label: 'Supplier' },
   { key: 'bill_invoice_date',       label: 'Bill Date' },
+  { key: 'due_date',                label: 'Due Date' },
   { key: 'bill_purchase_type_label',label: 'Purchase Type' },
   { key: 'amount',           label: 'Amount' },
   { key: 'due_days',         label: 'Credit Days' },
@@ -33,6 +55,7 @@ function voucherSortValue(v, key) {
   if (key === 'voucher_no') return (v.voucher_no || v.tally_vch_no || '').toString().toLowerCase();
   if (key === 'amount')     return Number(v.amount || v.total_amount) || 0;
   if (key === 'due_days')   return voucherCreditDays(v) ?? -1;
+  if (key === 'due_date')   return v.due_date ? new Date(v.due_date).getTime() : -1;
   return (v[key] || '').toString().toLowerCase();
 }
 
@@ -49,6 +72,9 @@ export default function VoucherList() {
   const [filterPurchaseType, setFilterPurchaseType] = useState('');
   const [filterDateFrom, setFilterDateFrom] = useState('');
   const [filterDateTo, setFilterDateTo]     = useState('');
+  const [filterDueFrom, setFilterDueFrom]   = useState('');
+  const [filterDueTo, setFilterDueTo]       = useState('');
+  const [filterDuePreset, setFilterDuePreset] = useState('');
   const [selected, setSelected]     = useState(new Set());
   const [exporting, setExporting]   = useState(false);
   const [exportingReport, setExportingReport] = useState(false);
@@ -62,7 +88,7 @@ export default function VoucherList() {
                  : '/admin/vouchers';
 
   useEffect(() => { fetchVouchers(); }, []);
-  useEffect(() => { setPage(1); }, [filter, search, filterSupplier, filterPayment, filterPurchaseType, filterDateFrom, filterDateTo, sortConfig, pageSize]);
+  useEffect(() => { setPage(1); }, [filter, search, filterSupplier, filterPayment, filterPurchaseType, filterDateFrom, filterDateTo, filterDueFrom, filterDueTo, sortConfig, pageSize]);
 
   async function fetchVouchers() {
     try {
@@ -119,6 +145,8 @@ export default function VoucherList() {
       if (filterPurchaseType) params.purchase_type = filterPurchaseType;
       if (filterDateFrom)   params.date_from = filterDateFrom;
       if (filterDateTo)     params.date_to   = filterDateTo;
+      if (filterDueFrom)    params.due_from  = filterDueFrom;
+      if (filterDueTo)      params.due_to    = filterDueTo;
 
       const r = await api.get('/vouchers/export-report', { params, responseType: 'blob' });
       const url = URL.createObjectURL(r.data);
@@ -191,6 +219,12 @@ export default function VoucherList() {
     if (filterPurchaseType && v.bill_purchase_type_code !== filterPurchaseType) return false;
     if (filterDateFrom && v.bill_invoice_date && v.bill_invoice_date < filterDateFrom) return false;
     if (filterDateTo   && v.bill_invoice_date && v.bill_invoice_date > filterDateTo)   return false;
+    if (filterDueFrom || filterDueTo) {
+      const due = toDateInputValue(v.due_date);
+      if (!due) return false;
+      if (filterDueFrom && due < filterDueFrom) return false;
+      if (filterDueTo   && due > filterDueTo)   return false;
+    }
     return true;
   });
 
@@ -217,8 +251,16 @@ export default function VoucherList() {
   const paginated = sorted.slice((page - 1) * pageSize, page * pageSize);
 
   const uniqueSuppliers = [...new Set(vouchers.map(v => v.supplier_name).filter(Boolean))].sort();
-  const hasFilters = search || filterSupplier || filterPayment || filterPurchaseType || filterDateFrom || filterDateTo;
-  function clearFilters() { setSearch(''); setFilterSupplier(''); setFilterPayment(''); setFilterPurchaseType(''); setFilterDateFrom(''); setFilterDateTo(''); }
+  const hasFilters = search || filterSupplier || filterPayment || filterPurchaseType || filterDateFrom || filterDateTo || filterDueFrom || filterDueTo;
+  function clearFilters() { setSearch(''); setFilterSupplier(''); setFilterPayment(''); setFilterPurchaseType(''); setFilterDateFrom(''); setFilterDateTo(''); setFilterDueFrom(''); setFilterDueTo(''); setFilterDuePreset(''); }
+
+  function handleDuePreset(value) {
+    setFilterDuePreset(value);
+    if (value === 'custom') return;
+    const [f, t] = duePresetRange(value);
+    setFilterDueFrom(f);
+    setFilterDueTo(t);
+  }
 
   return (
     <Layout>
@@ -306,6 +348,17 @@ export default function VoucherList() {
             onChange={(f, t) => { setFilterDateFrom(f); setFilterDateTo(t); }}
             inputStyle={{ ...inp }}
           />
+          <select style={{ ...inp, flex:'0 0 150px' }} value={filterDuePreset}
+            onChange={e => handleDuePreset(e.target.value)}>
+            {DUE_PRESETS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+          </select>
+          {filterDuePreset === 'custom' && (
+            <>
+              <input type="date" style={inp} value={filterDueFrom} onChange={e => setFilterDueFrom(e.target.value)} />
+              <span style={{ fontSize:12, color:'var(--text3)' }}>–</span>
+              <input type="date" style={inp} value={filterDueTo} onChange={e => setFilterDueTo(e.target.value)} />
+            </>
+          )}
           {hasFilters && (
             <button className="btn" onClick={clearFilters} style={{ whiteSpace:'nowrap' }}>✕ Clear</button>
           )}
@@ -380,8 +433,9 @@ export default function VoucherList() {
                       </td>
                       <td><span className="mono">{v.voucher_no || v.tally_vch_no || '—'}</span></td>
                       <td style={{ fontWeight: 500 }}>{v.supplier_name || '—'}</td>
+                      <td>{fmtDate(v.bill_invoice_date)}</td>
                       <td>
-                        {fmtDate(v.bill_invoice_date)}
+                        {fmtDate(v.due_date)}
                         {(() => {
                           const sev = getDueSeverity(v.due_date, v.status);
                           return sev ? (

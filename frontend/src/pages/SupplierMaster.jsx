@@ -180,7 +180,7 @@ function SupplierForm({ supplierId, onSaved }) {
     // Operational Details
     products_services:'', territory:'',
     // ERP
-    owned_by:'', is_active:true,
+    owned_by:'', is_active:true, gst_enabled:true,
     created_at:null, updated_at:null, created_by_name:'',
     approval_status:'pending', approved_by_name:'', last_approved_at:null, approval_notes:'',
   });
@@ -221,7 +221,7 @@ function SupplierForm({ supplierId, onSaved }) {
         setForm({
           supplier_name:s.supplier_name||'', trade_name:s.trade_name||'', name_for_bank:s.name_for_bank||'',
           vendor_code:s.vendor_code||'', supplier_type:s.supplier_type||'',
-          gstin:s.gstin||'', cin_number:s.cin_number||'',
+          gstin:s.gstin||'', gst_enabled:s.gst_enabled !== false, cin_number:s.cin_number||'',
           pan_number:s.pan_number||'', gst_certificate:s.gst_certificate||'',
           tds_applicable:s.tds_applicable||false, lower_deduction_cert:s.lower_deduction_cert||'',
           udyam_reg_number:s.udyam_reg_number||'',
@@ -301,7 +301,7 @@ function SupplierForm({ supplierId, onSaved }) {
     if (!form.supplier_name.trim())    return 'Supplier Name is required';
     if (!form.trade_name.trim())       return 'Trade Name is required';
     if (!form.supplier_type)           return 'Supplier Type is required';
-    if (form.supplier_type !== 'OTHER' && !form.gstin.trim()) return 'GST Number is required';
+    if (form.gst_enabled && !form.gstin.trim()) return 'GST Number is required when GST is enabled';
 
     const c0 = contacts[0];
     if (!c0?.primary_contact_name?.trim()) return 'Contact Person Name is required';
@@ -421,8 +421,17 @@ function SupplierForm({ supplierId, onSaved }) {
               <input style={inp} value={form.pan_number} onChange={e => setF('pan_number', e.target.value.toUpperCase())} placeholder="AAXCA1234M" maxLength={10} />
             </div>
             <div style={fg}>
-              <Label text="GST Number" required={form.supplier_type !== 'OTHER'} />
-              <input style={inp} value={form.gstin} onChange={e => setF('gstin', e.target.value.toUpperCase())} placeholder={form.supplier_type === 'OTHER' ? 'Optional for Other type' : '27AAXCA1234M1Z5'} maxLength={15} />
+              <Label text="GST Number" required={form.gst_enabled} />
+              <div style={{ display:'flex', gap:8 }}>
+                <select style={{ ...inp, width:90, flex:'0 0 90px' }} value={form.gst_enabled ? 'yes' : 'no'}
+                  onChange={e => setF('gst_enabled', e.target.value === 'yes')}>
+                  <option value="yes">Enabled</option>
+                  <option value="no">Disabled</option>
+                </select>
+                <input style={{ ...inp, flex:1 }} value={form.gstin} disabled={!form.gst_enabled}
+                  onChange={e => setF('gstin', e.target.value.toUpperCase())}
+                  placeholder={form.gst_enabled ? '27AAXCA........' : 'GST not applicable'} maxLength={15} />
+              </div>
             </div>
           </div>
           <div style={row3}>
@@ -846,6 +855,7 @@ const SUPPLIER_COLUMNS = [
   { key: 'trade_name',          label: 'Trader Name' },
   { key: 'supplier_type_label', label: 'Type' },
   { key: 'gstin',               label: 'GST Number' },
+  { key: 'is_msme',             label: 'MSME' },
   { key: 'approval_status',     label: 'Approval' },
   { key: 'approval_notes',      label: 'Notes / Reason' },
   { key: 'approved_by_name',    label: 'Approved By' },
@@ -854,6 +864,7 @@ const SUPPLIER_COLUMNS = [
 
 function supplierSortValue(s, key) {
   if (key === 'is_active') return s.is_active ? 1 : 0;
+  if (key === 'is_msme')   return s.is_msme ? 1 : 0;
   return (s[key] || '').toString().toLowerCase();
 }
 
@@ -874,6 +885,7 @@ export default function SupplierMaster() {
   const [filterType,     setFilterType]     = useState('');
   const [filterApproval, setFilterApproval] = useState('pending');
   const [filterStatus,   setFilterStatus]   = useState('');
+  const [filterMsme,     setFilterMsme]     = useState(false);
   const [sortConfig,     setSortConfig]     = useState({ key: null, direction: 'asc' });
   const [page,           setPage]           = useState(1);
   const [pageSize,       setPageSize]       = useState(20);
@@ -946,6 +958,7 @@ export default function SupplierMaster() {
     if (filterApproval !== '' && s.approval_status !== filterApproval) return false;
     if (filterStatus === 'active'   && !s.is_active) return false;
     if (filterStatus === 'inactive' &&  s.is_active) return false;
+    if (filterMsme && !s.is_msme) return false;
     return true;
   });
 
@@ -1023,6 +1036,7 @@ export default function SupplierMaster() {
             <option value="DISTRIBUTOR">Distributor</option>
             <option value="OEM">OEM</option>
             <option value="OTHER">Other</option>
+            <option value="EMPLOYEE">Employee</option>
           </select>
           <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
             style={{ padding:'7px 10px', border:'1px solid var(--border)', borderRadius:8, fontSize:13, background:'var(--bg)', color:'var(--text)' }}>
@@ -1030,8 +1044,12 @@ export default function SupplierMaster() {
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
           </select>
-          {(search || filterType || filterStatus) && (
-            <button className="btn btn-sm" onClick={() => { setSearch(''); setFilterType(''); setFilterStatus(''); }}>Clear</button>
+          <label style={{ display:'flex', alignItems:'center', gap:6, fontSize:13, color:'var(--text2)', cursor:'pointer' }}>
+            <input type="checkbox" checked={filterMsme} onChange={e => setFilterMsme(e.target.checked)} />
+            MSME only
+          </label>
+          {(search || filterType || filterStatus || filterMsme) && (
+            <button className="btn btn-sm" onClick={() => { setSearch(''); setFilterType(''); setFilterStatus(''); setFilterMsme(false); }}>Clear</button>
           )}
         </div>
 
@@ -1065,9 +1083,10 @@ export default function SupplierMaster() {
                       <td><span className="mono" style={{ fontSize:12 }}>{s.vendor_code||'—'}</span></td>
                       <td style={{ fontWeight:500 }}>{s.trade_name || s.supplier_name}</td>
                       <td>{s.supplier_type_label||'—'}</td>
-                      <td className="mono">{s.gstin||'—'}</td>
+                      <td className="mono">{s.gstin || (s.gst_enabled === false ? 'Not applicable' : '—')}</td>
+                      <td>{s.is_msme ? 'Yes' : 'No'}</td>
                       <td>
-                        {s.approval_status === 'approved' && <span className="badge badge-approved">Approved</span>}
+                        {s.approval_status === 'approved' &&<span className="badge badge-approved">Approved</span>}
                         {s.approval_status === 'rejected' && <span className="badge badge-rejected">Rejected</span>}
                         {(!s.approval_status || s.approval_status === 'pending') && <span className="badge badge-pending">Pending</span>}
                       </td>

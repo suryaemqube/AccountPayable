@@ -10,6 +10,8 @@ async function listSuppliers(req, res) {
     const approvedOnly = req.query.approved_only === 'true';
     const result = await pool.query(`
       SELECT s.id, s.supplier_name, s.trade_name, s.vendor_code, s.gstin, s.pan_number,
+             (NULLIF(TRIM(s.udyam_reg_number), '') IS NOT NULL) AS is_msme,
+             s.gst_enabled,
              s.owned_by, s.is_active, s.created_at, s.updated_at,
              s.approval_status, s.last_approved_at, s.approval_notes,
              pd.code            AS supplier_type,
@@ -48,7 +50,7 @@ async function createSupplier(req, res) {
     cin_number, udyam_reg_number, pf_registration, esic_registration,
     tds_applicable, gst_certificate, lower_deduction_cert,
     products_services, territory,
-    owned_by, is_active,
+    owned_by, is_active, gst_enabled,
     banks = [], contacts = [], addresses = [],
   } = req.body;
 
@@ -72,8 +74,8 @@ async function createSupplier(req, res) {
          gstin, pan_number, cin_number, udyam_reg_number,
          pf_registration, esic_registration, tds_applicable,
          gst_certificate, lower_deduction_cert,
-         products_services, territory, owned_by, is_active, created_by, approval_status, approval_notes
-       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING id`,
+         products_services, territory, owned_by, is_active, created_by, approval_status, approval_notes, gst_enabled
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING id`,
       [
         supplier_name, trade_name || null, name_for_bank || null, vendor_code, supplier_type_det_id,
         gstin || null, pan_number || null, cin_number || null,
@@ -82,7 +84,7 @@ async function createSupplier(req, res) {
         gst_certificate || null, lower_deduction_cert || null,
         products_services || null, territory || null,
         owned_by || null, is_active !== false, req.user.id, 'pending',
-        approval_notes || 'New',
+        approval_notes || 'New', gst_enabled !== false,
       ]
     );
     const suppId = sResult.rows[0].id;
@@ -143,7 +145,7 @@ async function updateSupplier(req, res) {
     cin_number, udyam_reg_number, pf_registration, esic_registration,
     tds_applicable, gst_certificate, lower_deduction_cert,
     products_services, territory,
-    owned_by, is_active, approval_notes,
+    owned_by, is_active, approval_notes, gst_enabled,
     banks, contacts, addresses,
   } = req.body;
 
@@ -178,6 +180,7 @@ async function updateSupplier(req, res) {
          approved_by          = CASE WHEN $20 THEN approved_by    ELSE NULL      END,
          last_approved_at     = CASE WHEN $20 THEN last_approved_at ELSE NULL    END,
          approval_notes       = COALESCE($18, approval_notes),
+         gst_enabled          = COALESCE($21, gst_enabled),
          updated_at           = NOW()
        WHERE id = $19`,
       [
@@ -187,6 +190,7 @@ async function updateSupplier(req, res) {
         gst_certificate, lower_deduction_cert,
         products_services, territory, owned_by, is_active, approval_notes || null, id,
         req.user.role === 'admin',  // $20: skip approval reset for admin
+        gst_enabled ?? null,        // $21
       ]
     );
 
@@ -260,7 +264,7 @@ async function deleteSupplier(req, res) {
 async function getSupplierData(id) {
   const s = await pool.query(`
     SELECT s.id, s.supplier_name, s.trade_name, s.name_for_bank, s.vendor_code,
-           s.gstin, s.pan_number, s.cin_number, s.udyam_reg_number,
+           s.gstin, s.gst_enabled, s.pan_number, s.cin_number, s.udyam_reg_number,
            s.pf_registration, s.esic_registration, s.tds_applicable,
            s.gst_certificate, s.lower_deduction_cert,
            s.products_services, s.territory,
