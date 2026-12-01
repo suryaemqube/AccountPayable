@@ -1,0 +1,13 @@
+bash scripts/deploy-server.sh                                    # deploy current code
+bash scripts/deploy-server.sh restore --with-db                  # files + database, latest backup
+bash scripts/deploy-server.sh restore --without-db               # app files only, latest backup
+bash scripts/deploy-server.sh restore --with-db --date 2026-12-01  # a specific day
+
+
+Deploying
+bash scripts/deploy-server.sh                                  # backup + code + db (default)
+bash scripts/deploy-server.sh --no-backup                      # code + db, no backup
+bash scripts/deploy-server.sh --without-db                     # backup + code, db untouched
+bash scripts/deploy-server.sh --no-backup --without-db         # code only
+bash scripts/deploy-server.sh --only-db                        # backup + db changes only, no code
+bash scripts/deploy-server.sh --only-db --no-backup            # db changes only, no backup
