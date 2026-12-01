@@ -223,9 +223,13 @@ if [ "$DEPLOY_DB" != only ]; then
   echo "==> Building frontend"
   cd "$ROOT/frontend"
   npm ci --no-audit --no-fund
-  npm run build
+  VITE_API_URL=https://paypro.swansol.net/api npm run build
   if [ ! -f dist/index.html ]; then
     echo "ERROR: frontend/dist/index.html was not produced." >&2
+    exit 1
+  fi
+  if grep -rq "localhost:5002" dist; then
+    echo "ERROR: production bundle still contains localhost:5002. Not deploying." >&2
     exit 1
   fi
 

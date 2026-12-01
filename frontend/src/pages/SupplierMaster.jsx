@@ -421,17 +421,18 @@ function SupplierForm({ supplierId, onSaved }) {
               <input style={inp} value={form.pan_number} onChange={e => setF('pan_number', e.target.value.toUpperCase())} placeholder="AAXCA1234M" maxLength={10} />
             </div>
             <div style={fg}>
-              <Label text="GST Number" required={form.gst_enabled} />
-              <div style={{ display:'flex', gap:8 }}>
-                <select style={{ ...inp, width:90, flex:'0 0 90px' }} value={form.gst_enabled ? 'yes' : 'no'}
-                  onChange={e => setF('gst_enabled', e.target.value === 'yes')}>
-                  <option value="yes">Enabled</option>
-                  <option value="no">Disabled</option>
-                </select>
-                <input style={{ ...inp, flex:1 }} value={form.gstin} disabled={!form.gst_enabled}
-                  onChange={e => setF('gstin', e.target.value.toUpperCase())}
-                  placeholder={form.gst_enabled ? '27AAXCA........' : 'GST not applicable'} maxLength={15} />
-              </div>
+              <label style={{ display:'flex', alignItems:'center', gap:6, fontSize:13, cursor:'pointer', marginBottom:6 }}>
+                <input type="checkbox" checked={form.gst_enabled} onChange={e => setF('gst_enabled', e.target.checked)}
+                  style={{ width:14, height:14, cursor:'pointer' }} />
+                GST Enabled
+              </label>
+              {form.gst_enabled && (
+                <>
+                  <Label text="GST Number" required />
+                  <input style={inp} value={form.gstin} onChange={e => setF('gstin', e.target.value.toUpperCase())}
+                    placeholder="27AAXCA........" maxLength={15} />
+                </>
+              )}
             </div>
           </div>
           <div style={row3}>

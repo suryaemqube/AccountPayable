@@ -10,7 +10,7 @@ async function listSuppliers(req, res) {
     const approvedOnly = req.query.approved_only === 'true';
     const result = await pool.query(`
       SELECT s.id, s.supplier_name, s.trade_name, s.vendor_code, s.gstin, s.pan_number,
-             (NULLIF(TRIM(s.udyam_reg_number), '') IS NOT NULL) AS is_msme,
+             COALESCE(UPPER(s.udyam_reg_number) LIKE '%UDYAM%', false) AS is_msme,
              s.gst_enabled,
              s.owned_by, s.is_active, s.created_at, s.updated_at,
              s.approval_status, s.last_approved_at, s.approval_notes,
