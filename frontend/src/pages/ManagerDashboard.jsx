@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../api/client';
 import Layout from '../components/Layout';
-import { StatusBadge, PaymentBadge, fmt, fmtDate } from '../components/Helpers';
+import { StatusBadge, PaymentBadge, fmt, fmtDate, toDateInputValue } from '../components/Helpers';
 import { VS } from '../constants/voucherStatus';
 import { useAuth } from '../context/AuthContext';
 import toast from 'react-hot-toast';
@@ -17,6 +17,29 @@ const STATUS_OPTIONS = [
   { value: VS.PAID,            label: 'Paid' },
   { value: VS.REJECTED,        label: 'Rejected' },
 ];
+
+const inp = { border:'1px solid var(--border)', borderRadius:8, padding:'7px 12px', fontSize:13, background:'var(--bg)', color:'var(--text)', outline:'none', fontFamily:'inherit' };
+
+const DUE_PRESETS = [
+  { value: '',         label: 'Due: Any' },
+  { value: 'overdue',  label: 'Overdue' },
+  { value: 'today',    label: 'Due Today' },
+  { value: 'tomorrow', label: 'Due Tomorrow' },
+  { value: 'next7',    label: 'Next 7 Days' },
+  { value: 'custom',   label: 'Custom' },
+];
+
+function duePresetRange(preset) {
+  const today = new Date();
+  const addDays = n => { const d = new Date(today); d.setDate(d.getDate() + n); return toDateInputValue(d); };
+  switch (preset) {
+    case 'overdue':  return ['', addDays(-1)];
+    case 'today':    return [toDateInputValue(today), toDateInputValue(today)];
+    case 'tomorrow': return [addDays(1), addDays(1)];
+    case 'next7':    return [toDateInputValue(today), addDays(7)];
+    default:         return ['', ''];
+  }
+}
 
 function getDueSeverity(due_date) {
   if (!due_date) return null;
@@ -35,6 +58,10 @@ export default function ManagerDashboard() {
   const [vouchers, setVouchers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState(VS.ASSIGNED);
+  const [search, setSearch] = useState('');
+  const [filterDuePreset, setFilterDuePreset] = useState('');
+  const [filterDueFrom, setFilterDueFrom] = useState('');
+  const [filterDueTo, setFilterDueTo]     = useState('');
   const nav = useNavigate();
   const basePath = user?.role === 'approver' ? '/approver' : '/manager';
 
@@ -53,7 +80,33 @@ export default function ManagerDashboard() {
 
   const pending  = vouchers.filter(v => v.status === VS.ASSIGNED);
   const dueSoon  = pending.filter(v => getDueSeverity(v.due_date) !== null);
-  const filtered = filterStatus === 'all' ? vouchers : vouchers.filter(v => v.status === filterStatus);
+  const filtered = vouchers.filter(v => {
+    if (filterStatus !== 'all' && v.status !== filterStatus) return false;
+    if (search) {
+      const q = search.toLowerCase();
+      const hit = (v.voucher_no || '').toLowerCase().includes(q)
+        || (v.tally_vch_no || '').toLowerCase().includes(q)
+        || (v.supplier_name || '').toLowerCase().includes(q)
+        || (v.invoice_no || '').toLowerCase().includes(q)
+        || (v.bill_ref_no || '').toLowerCase().includes(q);
+      if (!hit) return false;
+    }
+    if (filterDueFrom || filterDueTo) {
+      const due = toDateInputValue(v.due_date);
+      if (!due) return false;
+      if (filterDueFrom && due < filterDueFrom) return false;
+      if (filterDueTo   && due > filterDueTo)   return false;
+    }
+    return true;
+  });
+
+  function handleDuePreset(value) {
+    setFilterDuePreset(value);
+    if (value === 'custom') return;
+    const [f, t] = duePresetRange(value);
+    setFilterDueFrom(f);
+    setFilterDueTo(t);
+  }
 
   return (
     <Layout>
@@ -63,15 +116,30 @@ export default function ManagerDashboard() {
             <h1 style={{ fontSize: 22, fontWeight: 600, marginBottom: 2 }}>My Approval Queue</h1>
             <div style={{ color: 'var(--text3)', fontSize: 13 }}>{pending.length} voucher{pending.length !== 1 ? 's' : ''} awaiting your review</div>
           </div>
-          <div>
-            <label style={{ fontSize: 11, color: 'var(--text3)', textTransform: 'uppercase', letterSpacing: '0.4px', display: 'block', marginBottom: 4 }}>
-              Status
-            </label>
-            <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)}
-              style={{ padding: '7px 12px', borderRadius: 8, border: '1px solid var(--border)', fontSize: 13, background: 'var(--bg)', color: 'var(--text)' }}>
-              {STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-          </div>
+        </div>
+
+        {/* ── Search & due-date filter ── */}
+        <div style={{ display: 'flex', gap: 10, marginBottom: 16, flexWrap: 'nowrap', alignItems: 'center' }}>
+          <input style={{ ...inp, flex: '0 0 220px' }}
+            placeholder="Search voucher no., supplier, bill ref…"
+            value={search} onChange={e => setSearch(e.target.value)} />
+          <select style={{ ...inp, flex: '0 0 170px' }} value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
+            {STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+          <select style={{ ...inp, flex: '0 0 150px' }} value={filterDuePreset}
+            onChange={e => handleDuePreset(e.target.value)}>
+            {DUE_PRESETS.map(p => <option key={p.value} value={p.value}>{p.label}</option>)}
+          </select>
+          {filterDuePreset === 'custom' && (
+            <>
+              <input type="date" style={inp} value={filterDueFrom} onChange={e => setFilterDueFrom(e.target.value)} />
+              <span style={{ fontSize: 12, color: 'var(--text3)' }}>–</span>
+              <input type="date" style={inp} value={filterDueTo} onChange={e => setFilterDueTo(e.target.value)} />
+            </>
+          )}
+          {(search || filterDuePreset !== '') && (
+            <button className="btn" onClick={() => { setSearch(''); handleDuePreset(''); }} style={{ whiteSpace: 'nowrap' }}>✕ Clear</button>
+          )}
         </div>
 
         {/* ── Due-soon alert strip ── */}
@@ -149,7 +217,7 @@ export default function ManagerDashboard() {
         {!loading && filtered.length === 0 && vouchers.length > 0 && (
           <div style={{ padding: 60, textAlign: 'center', color: 'var(--text3)' }}>
             <div style={{ fontSize: 32, marginBottom: 12 }}>🔍</div>
-            <div style={{ fontWeight: 500 }}>No vouchers match this status filter</div>
+            <div style={{ fontWeight: 500 }}>No vouchers match the current filters</div>
           </div>
         )}
 
